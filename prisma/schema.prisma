@@ -1,0 +1,135 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  complainant
+  intake_staff
+  handler_unit
+  supervisor
+  admin
+}
+
+enum CaseStatus {
+  submitted
+  accepted
+  assigned
+  processing
+  returned
+  replied
+  closed
+}
+
+enum NotificationType {
+  sms
+  email
+  system
+}
+
+enum AuditAction {
+  case_assigned
+  case_returned
+  feedback_submitted
+  case_closed
+}
+
+model user_account {
+  id           String   @id @default(cuid())
+  username     String   @unique
+  password_hash String
+  role         UserRole
+  display_name String?
+  phone        String?
+  email        String?
+  unit_id      String?   @unique
+  is_active    Boolean  @default(true)
+  created_at   DateTime @default(now())
+  updated_at   DateTime @updatedAt
+
+  assignments  case_assignment[]
+
+  @@map("user_account")
+}
+
+model complaint_case {
+  id            String     @id @default(cuid())
+  query_code    String     @unique
+  title         String
+  content       String
+  complainant_name String?
+  complainant_phone String?
+  category      String?
+  priority      String     @default("normal")
+  status        CaseStatus @default(submitted)
+  submitted_at  DateTime   @default(now())
+  accepted_at   DateTime?
+  assigned_at   DateTime?
+  closed_at     DateTime?
+  created_at    DateTime   @default(now())
+  updated_at    DateTime   @updatedAt
+
+  assignments   case_assignment[]
+  feedbacks     case_feedback[]
+
+  @@map("complaint_case")
+}
+
+model case_assignment {
+  id            String     @id @default(cuid())
+  case_id       String
+  handler_unit_id String
+  assigned_by   String?
+  assigned_at   DateTime   @default(now())
+  received_at   DateTime?
+  is_active     Boolean    @default(true)
+
+  case          complaint_case @relation(fields: [case_id], references: [id], onDelete: Cascade)
+  handler       user_account   @relation(fields: [handler_unit_id], references: [unit_id], onDelete: Cascade)
+
+  @@unique([case_id, handler_unit_id, is_active])
+  @@map("case_assignment")
+}
+
+model case_feedback {
+  id            String     @id @default(cuid())
+  case_id       String
+  content       String
+  submitted_by  String
+  submitted_at  DateTime   @default(now())
+  is_return     Boolean    @default(false)
+  return_reason String?
+
+  case          complaint_case @relation(fields: [case_id], references: [id], onDelete: Cascade)
+
+  @@map("case_feedback")
+}
+
+model notification_log {
+  id            String     @id @default(cuid())
+  case_id       String?
+  recipient     String
+  recipient_type String?
+  notification_type NotificationType
+  content       String
+  is_sent       Boolean    @default(false)
+  sent_at       DateTime?
+  created_at    DateTime   @default(now())
+
+  @@map("notification_log")
+}
+
+model audit_log {
+  id            String     @id @default(cuid())
+  case_id       String?
+  user_id       String?
+  action        AuditAction
+  details       String?
+  created_at    DateTime   @default(now())
+
+  @@map("audit_log")
+}
